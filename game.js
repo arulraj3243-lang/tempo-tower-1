@@ -86,23 +86,42 @@ function playBeatSound(beatIndex) {
 }
 
 function evaluateBeatTiming() {
-  const distToBeat = Math.min(state.beatPhase, 1 - state.beatPhase);
-  if (distToBeat <= 0.14) {
+  const phase = state.beatPhase; // 0..1 within current beat
+  const distToBeat = Math.min(phase, 1 - phase);
+
+  if (distToBeat <= 0.12) {
     state.timingText = "PERFECT!";
     state.timingColor = "#5dff9e";
-    state.timingTimer = 0.75;
+    state.timingTimer = 0.85;
+    state.timingPopY = player.y - 16;
+    state.timingPopX = player.x + player.w / 2;
     return "perfect";
   }
-  if (distToBeat <= 0.26) {
-    state.timingText = "GOOD";
+
+  if (phase >= 0.72) {
+    state.timingText = "GOOD · EARLY";
     state.timingColor = "#ffd166";
-    state.timingTimer = 0.65;
+    state.timingTimer = 0.75;
+    state.timingPopY = player.y - 16;
+    state.timingPopX = player.x + player.w / 2;
     return "good";
   }
-  state.timingText = "OFF-BEAT";
-  state.timingColor = "#ff7b54";
-  state.timingTimer = 0.55;
-  return "off";
+
+  if (phase <= 0.28) {
+    state.timingText = "GOOD · LATE";
+    state.timingColor = "#ffd166";
+    state.timingTimer = 0.75;
+    state.timingPopY = player.y - 16;
+    state.timingPopX = player.x + player.w / 2;
+    return "good";
+  }
+
+  state.timingText = "MISSED";
+  state.timingColor = "#ff5a79";
+  state.timingTimer = 0.65;
+  state.timingPopY = player.y - 16;
+  state.timingPopX = player.x + player.w / 2;
+  return "missed";
 }
 
 function drawBeatTracker() {
@@ -151,14 +170,31 @@ function drawBeatTracker() {
   ctx.fillStyle = state.muted ? "#ff7b54" : "#9ff7ff";
   ctx.fillText(state.muted ? "MUTED (M)" : "AUDIO ON (M)", barX + barW, barY - 7);
 
-  // Jump timing feedback
+  // Jump timing feedback above beat bar
   if (state.timingTimer > 0) {
     ctx.globalAlpha = Math.min(1, state.timingTimer * 2);
     ctx.textAlign = "center";
+    ctx.shadowColor = state.timingColor;
+    ctx.shadowBlur = 10;
     ctx.fillStyle = state.timingColor;
     ctx.font = "bold 15px system-ui, sans-serif";
     ctx.fillText(state.timingText, centerX, barY - 26);
   }
+  ctx.restore();
+}
+
+function drawTimingPopup() {
+  if (state.timingTimer <= 0 || state.timingPopX === undefined) return;
+  const rise = (0.85 - state.timingTimer) * 32;
+  const drawY = state.timingPopY - state.cameraY - rise;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, state.timingTimer * 1.8);
+  ctx.textAlign = "center";
+  ctx.shadowColor = state.timingColor;
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = state.timingColor;
+  ctx.font = "bold 16px system-ui, sans-serif";
+  ctx.fillText(state.timingText, state.timingPopX, drawY);
   ctx.restore();
 }
 
@@ -687,6 +723,7 @@ function render() {
     ctx.restore();
 
     drawBeatTracker();
+    drawTimingPopup();
   }
 
   if (state.mode === "start") {
