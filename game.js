@@ -9,6 +9,7 @@ const beatDisplay = document.getElementById("beat-display");
 const scoreDisplay = document.getElementById("score-display");
 const comboDisplay = document.getElementById("combo-display");
 const timingDisplay = document.getElementById("timing-display");
+const energyDisplay = document.getElementById("energy-display");
 const startBtn = document.getElementById("start-btn");
 const restartBtn = document.getElementById("restart-btn");
 
@@ -25,6 +26,8 @@ const state = {
   score: 0,
   combo: 0,
   maxCombo: 0,
+  energy: null, // null = unlimited (Level 1), number = limited (Level 2+)
+  maxEnergy: null,
   muted: false,
   timingText: "",
   timingColor: "#ffffff",
@@ -404,6 +407,7 @@ const LEVEL_CONFIGS = {
   },
   2: {
     bpm: 105,
+    maxEnergy: 12,
     switches: [
       { id: "bridge", x: 140, y: 416, r: 16, active: false, colorOff: "#ff5a79", colorOn: "#5dff9e", label: "BRIDGE" },
       { id: "turbo", x: 615, y: 248, r: 16, active: false, colorOff: "#ffd166", colorOn: "#00f5ff", label: "SLOW" },
@@ -430,6 +434,8 @@ function loadLevel(levelNum) {
   const cfg = LEVEL_CONFIGS[levelNum] || LEVEL_CONFIGS[1];
   state.level = LEVEL_CONFIGS[levelNum] ? levelNum : 1;
   state.bpm = cfg.bpm;
+  state.maxEnergy = typeof cfg.maxEnergy === "number" ? cfg.maxEnergy : null;
+  state.energy = state.maxEnergy;
   platforms = cfg.platforms.map((p) => ({ ...p }));
   switches = (cfg.switches || []).map((s) => ({ ...s }));
   state.beatTimer = 0;
@@ -665,6 +671,14 @@ function updateHud() {
   comboDisplay.textContent = `Combo: ${state.combo}${state.combo >= 5 ? "★" : ""}`;
   timingDisplay.textContent = `Timing: ${state.timingText || "--"}`;
   timingDisplay.style.color = state.timingText ? state.timingColor : "";
+  if (state.energy === null) {
+    energyDisplay.textContent = "Energy: ∞";
+    energyDisplay.style.color = "#9ff7ff";
+  } else {
+    energyDisplay.textContent = `Energy: ${state.energy}/${state.maxEnergy}`;
+    energyDisplay.style.color =
+      state.energy === 0 ? "#ff5a79" : state.energy <= 3 ? "#ffd166" : "#5dff9e";
+  }
 }
 
 function drawStartScreen() {
@@ -790,14 +804,32 @@ function updatePlayer(dt) {
   if (state.jumpBufferTimer > 0) {
     state.jumpBufferTimer = Math.max(0, state.jumpBufferTimer - dt);
     if (state.coyoteTimer > 0) {
-      const timing = evaluateBeatTiming();
-      player.vy = timing === "perfect" ? JUMP_SPEED * 1.08 : JUMP_SPEED;
-      player.grounded = false;
-      player.animState = "jump";
-      player.scaleX = 0.78;
-      player.scaleY = 1.28;
-      state.coyoteTimer = 0;
-      state.jumpBufferTimer = 0;
+      if (state.energy !== null && state.energy <= 0) {
+        state.timingText = "NO ENERGY!";
+        state.timingColor = "#ff5a79";
+        state.timingTimer = 0.85;
+        state.timingPopX = player.x + player.w / 2;
+        state.timingPopY = player.y - 16;
+        state.jumpBufferTimer = 0;
+        updateHud();
+      } else {
+        const timing = evaluateBeatTiming();
+        if (state.energy !== null) {
+          state.energy = Math.max(0, state.energy - 1);
+          if (timing === "perfect") {
+            // Perfect rhythm refunds the jump energy!
+            state.energy = Math.min(state.maxEnergy, state.energy + 1);
+          }
+          updateHud();
+        }
+        player.vy = timing === "perfect" ? JUMP_SPEED * 1.08 : JUMP_SPEED;
+        player.grounded = false;
+        player.animState = "jump";
+        player.scaleX = 0.78;
+        player.scaleY = 1.28;
+        state.coyoteTimer = 0;
+        state.jumpBufferTimer = 0;
+      }
     }
   }
 
