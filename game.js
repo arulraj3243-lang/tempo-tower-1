@@ -14,6 +14,12 @@ const state = {
   level: 1,
   bpm: 90,
   beat: 0,
+  measureBeat: 1,
+  beatPhase: 0,
+  muted: false,
+  timingText: "",
+  timingColor: "#ffffff",
+  timingTimer: 0,
   running: false,
   title: "TEMPO TOWER",
   subtitle: "Climb in sync with the beat!",
@@ -29,6 +35,132 @@ const state = {
   jumpBufferTimer: 0,
   reachedSummit: false,
 };
+
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) {
+      audioCtx = new AudioContextClass();
+    }
+  }
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+}
+
+function playBeatSound(beatIndex) {
+  if (state.muted || !audioCtx || audioCtx.state !== "running") return;
+
+  const now = audioCtx.currentTime;
+  const isDownbeat = beatIndex % 4 === 0;
+
+  // Kick / downbeat pulse
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = isDownbeat ? "sine" : "triangle";
+  osc.frequency.setValueAtTime(isDownbeat ? 150 : 220, now);
+  osc.frequency.exponentialRampToValueAtTime(isDownbeat ? 48 : 95, now + 0.11);
+
+  gain.gain.setValueAtTime(isDownbeat ? 0.24 : 0.12, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 0.14);
+
+  // Simple melodic bass note cycling every 4 beats
+  const bassNotes = [110, 130.81, 146.83, 164.81];
+  const noteOsc = audioCtx.createOscillator();
+  const noteGain = audioCtx.createGain();
+  noteOsc.type = "sine";
+  noteOsc.frequency.setValueAtTime(bassNotes[beatIndex % bassNotes.length], now);
+  noteGain.gain.setValueAtTime(0.06, now);
+  noteGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+  noteOsc.connect(noteGain);
+  noteGain.connect(audioCtx.destination);
+  noteOsc.start(now);
+  noteOsc.stop(now + 0.24);
+}
+
+function evaluateBeatTiming() {
+  const distToBeat = Math.min(state.beatPhase, 1 - state.beatPhase);
+  if (distToBeat <= 0.14) {
+    state.timingText = "PERFECT!";
+    state.timingColor = "#5dff9e";
+    state.timingTimer = 0.75;
+    return "perfect";
+  }
+  if (distToBeat <= 0.26) {
+    state.timingText = "GOOD";
+    state.timingColor = "#ffd166";
+    state.timingTimer = 0.65;
+    return "good";
+  }
+  state.timingText = "OFF-BEAT";
+  state.timingColor = "#ff7b54";
+  state.timingTimer = 0.55;
+  return "off";
+}
+
+function drawBeatTracker() {
+  const barW = 300;
+  const barH = 18;
+  const barX = (canvas.width - barW) / 2;
+  const barY = canvas.height - 34;
+  const centerX = canvas.width / 2;
+
+  ctx.save();
+  // Track background
+  ctx.fillStyle = "rgba(9, 11, 26, 0.78)";
+  ctx.strokeStyle = "rgba(125, 249, 255, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 9);
+  ctx.fill();
+  ctx.stroke();
+
+  // Converging beat markers
+  const offset = (1 - state.beatPhase) * (barW / 2 - 12);
+  ctx.fillStyle = "#ff4fd8";
+  ctx.shadowColor = "#ff4fd8";
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.arc(centerX - offset, barY + barH / 2, 5, 0, Math.PI * 2);
+  ctx.arc(centerX + offset, barY + barH / 2, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Center target ring
+  ctx.shadowColor = "#00f5ff";
+  ctx.shadowBlur = 12 + state.pulse * 12;
+  ctx.strokeStyle = state.pulse > 0.4 ? "#5dff9e" : "#00f5ff";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(centerX, barY + barH / 2, 8 + state.pulse * 3, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // BPM + beat count + mute hint
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#d6e0ff";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`BPM ${state.bpm}  •  Beat ${state.measureBeat}/4`, barX, barY - 7);
+  ctx.textAlign = "right";
+  ctx.fillStyle = state.muted ? "#ff7b54" : "#9ff7ff";
+  ctx.fillText(state.muted ? "MUTED (M)" : "AUDIO ON (M)", barX + barW, barY - 7);
+
+  // Jump timing feedback
+  if (state.timingTimer > 0) {
+    ctx.globalAlpha = Math.min(1, state.timingTimer * 2);
+    ctx.textAlign = "center";
+    ctx.fillStyle = state.timingColor;
+    ctx.font = "bold 15px system-ui, sans-serif";
+    ctx.fillText(state.timingText, centerX, barY - 26);
+  }
+  ctx.restore();
+}
 
 const GRAVITY = 1350;
 const MOVE_SPEED = 270;
@@ -169,7 +301,7 @@ function drawGlowingPlatforms() {
 function updateHud() {
   levelDisplay.textContent = `Level: ${state.level}`;
   bpmDisplay.textContent = `BPM: ${state.bpm}`;
-  beatDisplay.textContent = `Beat: ${state.beat}`;
+  beatDisplay.textContent = `Beat: ${state.beat} (${state.measureBeat}/4)`;
 }
 
 function drawStartScreen() {
@@ -290,7 +422,8 @@ function updatePlayer(dt) {
   if (state.jumpBufferTimer > 0) {
     state.jumpBufferTimer = Math.max(0, state.jumpBufferTimer - dt);
     if (state.coyoteTimer > 0) {
-      player.vy = JUMP_SPEED;
+      const timing = evaluateBeatTiming();
+      player.vy = timing === "perfect" ? JUMP_SPEED * 1.08 : JUMP_SPEED;
       player.grounded = false;
       player.animState = "jump";
       player.scaleX = 0.78;
@@ -471,17 +604,24 @@ function drawPlayer() {
 function update(dt) {
   state.elapsed += dt;
 
+  if (state.timingTimer > 0) {
+    state.timingTimer = Math.max(0, state.timingTimer - dt);
+  }
+
   if (state.mode === "playing") {
     const beatInterval = 60 / state.bpm;
     state.beatTimer += dt;
     if (state.beatTimer >= beatInterval) {
       state.beatTimer -= beatInterval;
       state.beat += 1;
+      state.measureBeat = ((state.beat - 1) % 4) + 1;
       state.pulse = 1;
+      playBeatSound(state.beat - 1);
       updateHud();
     } else {
       state.pulse = Math.max(0, state.pulse - dt * 2.8);
     }
+    state.beatPhase = Math.min(1, state.beatTimer / beatInterval);
 
     updatePlayer(dt);
   } else {
@@ -515,6 +655,8 @@ function render() {
       ctx.fillText("Summit Reached!", canvas.width / 2, 38);
     }
     ctx.restore();
+
+    drawBeatTracker();
   }
 
   if (state.mode === "start") {
@@ -534,10 +676,15 @@ function gameLoop(timestamp) {
 
 function startGame() {
   if (state.mode === "playing") return;
+  ensureAudio();
   state.mode = "playing";
   state.running = true;
   state.beatTimer = 0;
+  state.beatPhase = 0;
+  state.measureBeat = 1;
   state.pulse = 1;
+  state.timingText = "";
+  state.timingTimer = 0;
   resetPlayer();
   updateHud();
 }
@@ -548,8 +695,12 @@ function restartGame() {
   state.level = 1;
   state.bpm = 90;
   state.beat = 0;
+  state.measureBeat = 1;
+  state.beatPhase = 0;
   state.beatTimer = 0;
   state.pulse = 0;
+  state.timingText = "";
+  state.timingTimer = 0;
   keys.left = false;
   keys.right = false;
   resetPlayer();
@@ -558,10 +709,16 @@ function restartGame() {
 
 function triggerJump() {
   if (state.mode !== "playing") return;
+  ensureAudio();
   state.jumpBufferTimer = JUMP_BUFFER_TIME;
 }
 
 function handleKeyDown(e) {
+  if (e.key === "m" || e.key === "M") {
+    state.muted = !state.muted;
+    return;
+  }
+
   if (state.mode === "start" && (e.key === "Enter" || e.key === " ")) {
     e.preventDefault();
     startGame();
