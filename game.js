@@ -22,11 +22,19 @@ const state = {
   elapsed: 0,
   pulse: 0,
   rafId: null,
+  cameraY: 0,
+  altitude: 0,
+  maxAltitude: 0,
+  coyoteTimer: 0,
+  jumpBufferTimer: 0,
+  reachedSummit: false,
 };
 
 const GRAVITY = 1350;
 const MOVE_SPEED = 270;
-const JUMP_SPEED = -580;
+const JUMP_SPEED = -610;
+const COYOTE_TIME = 0.12;
+const JUMP_BUFFER_TIME = 0.12;
 
 const keys = {
   left: false,
@@ -34,8 +42,8 @@ const keys = {
 };
 
 const player = {
-  x: 184,
-  y: 472,
+  x: 384,
+  y: 482,
   w: 32,
   h: 48,
   vx: 0,
@@ -46,11 +54,12 @@ const player = {
   scaleX: 1,
   scaleY: 1,
   trail: [],
+  landingFlash: 0,
 };
 
 function resetPlayer() {
-  player.x = 184;
-  player.y = 472;
+  player.x = 384;
+  player.y = 482;
   player.vx = 0;
   player.vy = 0;
   player.grounded = true;
@@ -59,15 +68,26 @@ function resetPlayer() {
   player.scaleX = 1;
   player.scaleY = 1;
   player.trail = [];
+  player.landingFlash = 0;
+  state.cameraY = 0;
+  state.altitude = 0;
+  state.maxAltitude = 0;
+  state.coyoteTimer = COYOTE_TIME;
+  state.jumpBufferTimer = 0;
+  state.reachedSummit = false;
 }
 
 const platforms = [
-  { x: 110, y: 520, w: 180, h: 18, color: "#00f5ff" },
-  { x: 330, y: 440, w: 170, h: 18, color: "#ff4fd8" },
-  { x: 520, y: 360, w: 165, h: 18, color: "#ffd166" },
-  { x: 260, y: 280, w: 175, h: 18, color: "#5dff9e" },
-  { x: 460, y: 200, w: 170, h: 18, color: "#ff7b54" },
-  { x: 170, y: 125, w: 190, h: 18, color: "#b16cff" },
+  { x: 240, y: 530, w: 320, h: 20, color: "#00f5ff", label: "START" },
+  { x: 90, y: 445, w: 185, h: 18, color: "#ff4fd8" },
+  { x: 525, y: 445, w: 185, h: 18, color: "#ff4fd8" },
+  { x: 300, y: 360, w: 200, h: 18, color: "#ffd166" },
+  { x: 110, y: 275, w: 180, h: 18, color: "#5dff9e" },
+  { x: 500, y: 275, w: 180, h: 18, color: "#5dff9e" },
+  { x: 280, y: 190, w: 190, h: 18, color: "#ff7b54" },
+  { x: 95, y: 105, w: 185, h: 18, color: "#b16cff" },
+  { x: 485, y: 105, w: 185, h: 18, color: "#00f5ff" },
+  { x: 265, y: 20, w: 270, h: 20, color: "#ffd166", isGoal: true, label: "SUMMIT" },
 ];
 
 function drawBackground() {
@@ -108,21 +128,40 @@ function drawBackground() {
 
 function drawGlowingPlatforms() {
   platforms.forEach((p, idx) => {
+    const drawY = p.y - state.cameraY;
+    if (drawY < -60 || drawY > canvas.height + 60) return;
+
     const beatBoost = (state.beat + idx) % 2 === 0 ? state.pulse : state.pulse * 0.35;
     ctx.save();
     ctx.shadowColor = p.color;
-    ctx.shadowBlur = 14 + beatBoost * 18;
+    ctx.shadowBlur = (p.isGoal ? 22 : 14) + beatBoost * 18;
     ctx.fillStyle = p.color;
     ctx.beginPath();
-    ctx.roundRect(p.x, p.y, p.w, p.h, 8);
+    ctx.roundRect(p.x, drawY, p.w, p.h, 8);
     ctx.fill();
 
     // Bright top highlight strip
     ctx.shadowBlur = 0;
     ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
     ctx.beginPath();
-    ctx.roundRect(p.x + 10, p.y + 3, p.w - 20, 4, 2);
+    ctx.roundRect(p.x + 10, drawY + 3, p.w - 20, 4, 2);
     ctx.fill();
+
+    if (p.label) {
+      ctx.fillStyle = p.isGoal ? "#ffd166" : "rgba(255, 255, 255, 0.78)";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(p.label, p.x + p.w / 2, drawY - 8);
+    }
+
+    if (p.isGoal) {
+      // Glowing summit beacon
+      ctx.strokeStyle = `rgba(255, 209, 102, ${0.4 + state.pulse * 0.5})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(p.x + p.w / 2, drawY - 26, 12 + state.pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   });
 }
@@ -220,22 +259,57 @@ function updatePlayer(dt) {
   if (player.vy >= 0) {
     for (const p of platforms) {
       const overlapsX = player.x + player.w - 4 > p.x && player.x + 4 < p.x + p.w;
-      const crossedTop = prevBottom <= p.y + 8 && player.y + player.h >= p.y;
+      const crossedTop = prevBottom <= p.y + 10 && player.y + player.h >= p.y;
       if (overlapsX && crossedTop) {
         player.y = p.y - player.h;
         player.vy = 0;
         player.grounded = true;
+        if (!wasGrounded) player.landingFlash = 1;
+        if (p.isGoal) state.reachedSummit = true;
         break;
       }
     }
   }
 
   // Floor safety net
-  const floorY = canvas.height - 22;
+  const floorY = 580;
   if (player.y + player.h >= floorY) {
     player.y = floorY - player.h;
     player.vy = 0;
     player.grounded = true;
+    if (!wasGrounded) player.landingFlash = 1;
+  }
+
+  // Coyote time & jump buffering
+  if (player.grounded) {
+    state.coyoteTimer = COYOTE_TIME;
+  } else {
+    state.coyoteTimer = Math.max(0, state.coyoteTimer - dt);
+  }
+
+  if (state.jumpBufferTimer > 0) {
+    state.jumpBufferTimer = Math.max(0, state.jumpBufferTimer - dt);
+    if (state.coyoteTimer > 0) {
+      player.vy = JUMP_SPEED;
+      player.grounded = false;
+      player.animState = "jump";
+      player.scaleX = 0.78;
+      player.scaleY = 1.28;
+      state.coyoteTimer = 0;
+      state.jumpBufferTimer = 0;
+    }
+  }
+
+  // Smooth camera follow while climbing
+  const targetCameraY = Math.min(0, player.y - canvas.height * 0.56);
+  state.cameraY += (targetCameraY - state.cameraY) * Math.min(1, dt * 6);
+
+  // Altitude tracking (meters climbed from start platform)
+  state.altitude = Math.max(0, Math.round((482 - player.y) / 10));
+  if (state.altitude > state.maxAltitude) state.maxAltitude = state.altitude;
+
+  if (player.landingFlash > 0) {
+    player.landingFlash = Math.max(0, player.landingFlash - dt * 3.5);
   }
 
   // Update animation state & squash-stretch
@@ -281,14 +355,24 @@ function drawPlayer() {
     ctx.globalAlpha = Math.max(0, t.alpha);
     ctx.fillStyle = t.color;
     ctx.beginPath();
-    ctx.arc(t.x, t.y, 10, 0, Math.PI * 2);
+    ctx.arc(t.x, t.y - state.cameraY, 10, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
   const cx = player.x + player.w / 2;
-  const bottomY = player.y + player.h;
+  const bottomY = player.y + player.h - state.cameraY;
   const idleBob = player.grounded ? state.pulse * -3 : 0;
+
+  if (player.landingFlash > 0) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(93, 255, 158, ${player.landingFlash * 0.8})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(cx, bottomY, 22 + (1 - player.landingFlash) * 18, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   ctx.save();
   ctx.translate(cx, bottomY + idleBob);
@@ -411,6 +495,28 @@ function render() {
   drawGlowingPlatforms();
   drawPlayer();
 
+  if (state.mode === "playing") {
+    ctx.save();
+    ctx.fillStyle = "rgba(9, 11, 26, 0.55)";
+    ctx.beginPath();
+    ctx.roundRect(14, 14, 178, 36, 8);
+    ctx.fill();
+    ctx.fillStyle = "#9ff7ff";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`Climb: ${state.altitude}m  (Best: ${state.maxAltitude}m)`, 24, 37);
+
+    if (state.reachedSummit) {
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffd166";
+      ctx.shadowColor = "#ff4fd8";
+      ctx.shadowBlur = 12;
+      ctx.font = "bold 20px system-ui, sans-serif";
+      ctx.fillText("Summit Reached!", canvas.width / 2, 38);
+    }
+    ctx.restore();
+  }
+
   if (state.mode === "start") {
     drawStartScreen();
   }
@@ -451,12 +557,8 @@ function restartGame() {
 }
 
 function triggerJump() {
-  if (state.mode !== "playing" || !player.grounded) return;
-  player.vy = JUMP_SPEED;
-  player.grounded = false;
-  player.animState = "jump";
-  player.scaleX = 0.78;
-  player.scaleY = 1.28;
+  if (state.mode !== "playing") return;
+  state.jumpBufferTimer = JUMP_BUFFER_TIME;
 }
 
 function handleKeyDown(e) {
