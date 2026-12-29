@@ -10,11 +10,12 @@ const scoreDisplay = document.getElementById("score-display");
 const comboDisplay = document.getElementById("combo-display");
 const timingDisplay = document.getElementById("timing-display");
 const energyDisplay = document.getElementById("energy-display");
+const progressDisplay = document.getElementById("progress-display");
 const startBtn = document.getElementById("start-btn");
 const restartBtn = document.getElementById("restart-btn");
 
 const state = {
-  mode: "start", // "start" | "playing" | "levelComplete" | "victory"
+  mode: "start", // "start" | "playing" | "paused" | "gameOver" | "levelComplete" | "victory"
   level: 1,
   unlockedLevel: 1,
   completedLevels: [],
@@ -814,6 +815,84 @@ function updateHud() {
     energyDisplay.style.color =
       state.energy === 0 ? "#ff5a79" : state.energy <= 3 ? "#ffd166" : "#5dff9e";
   }
+  progressDisplay.textContent = `Progress: ${state.completedLevels.length}/3`;
+}
+
+function drawPauseScreen() {
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 11, 26, 0.65)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.textAlign = "center";
+  ctx.shadowColor = "#00f5ff";
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 46px system-ui, sans-serif";
+  ctx.fillText("PAUSED", canvas.width / 2, canvas.height / 2 - 14);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#9ff7ff";
+  ctx.font = "16px system-ui, sans-serif";
+  ctx.fillText("Press P / Esc to Resume  •  R to Restart", canvas.width / 2, canvas.height / 2 + 24);
+  ctx.restore();
+}
+
+function drawGameOverScreen() {
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 11, 26, 0.78)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const panelW = 460;
+  const panelH = 260;
+  const panelX = (canvas.width - panelW) / 2;
+  const panelY = (canvas.height - panelH) / 2;
+
+  ctx.fillStyle = "rgba(38, 14, 34, 0.94)";
+  ctx.strokeStyle = "#ff5a79";
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = "#ff5a79";
+  ctx.shadowBlur = 22;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.shadowColor = "#ff5a79";
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = "#ff5a79";
+  ctx.font = "bold 36px system-ui, sans-serif";
+  ctx.fillText("GAME OVER", canvas.width / 2, panelY + 62);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "16px system-ui, sans-serif";
+  ctx.fillText("Out of Energy!", canvas.width / 2, panelY + 96);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 18px system-ui, sans-serif";
+  ctx.fillText(`Score: ${state.score}  •  Level ${state.level}`, canvas.width / 2, panelY + 138);
+
+  ctx.fillStyle = "#5dff9e";
+  ctx.font = "15px system-ui, sans-serif";
+  ctx.fillText(`Max Combo: ${state.maxCombo}`, canvas.width / 2, panelY + 168);
+
+  ctx.fillStyle = "#e6ecff";
+  ctx.font = "14px system-ui, sans-serif";
+  ctx.fillText("Press Enter / R or click Restart to retry", canvas.width / 2, panelY + 216);
+  ctx.restore();
+}
+
+function togglePause() {
+  if (state.mode === "playing") {
+    state.mode = "paused";
+    state.running = false;
+    keys.left = false;
+    keys.right = false;
+  } else if (state.mode === "paused") {
+    state.mode = "playing";
+    state.running = true;
+  }
 }
 
 function drawStartScreen() {
@@ -1190,7 +1269,14 @@ function update(dt) {
 
     updatePlayer(dt);
     updateSwitches();
-  } else {
+    if (state.energy !== null && state.energy <= 0 && player.grounded && !state.reachedSummit) {
+      state.mode = "gameOver";
+      state.running = false;
+      keys.left = false;
+      keys.right = false;
+      updateHud();
+    }
+  } else if (state.mode === "start") {
     // Gentle ambient pulse on the start screen
     state.pulse = 0.25 + Math.sin(state.elapsed * 2.5) * 0.15;
     updatePlatforms(state.elapsed * (state.bpm / 60) * 0.5);
@@ -1244,6 +1330,14 @@ function render() {
 
   if (state.mode === "start") {
     drawStartScreen();
+  }
+
+  if (state.mode === "paused") {
+    drawPauseScreen();
+  }
+
+  if (state.mode === "gameOver") {
+    drawGameOverScreen();
   }
 
   if (state.mode === "levelComplete") {
@@ -1333,8 +1427,24 @@ function handleKeyDown(e) {
     return;
   }
 
-  if ((state.mode === "start" || state.mode === "levelComplete") && (e.key === "Enter" || e.key === " ")) {
-    startGame();
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+    togglePause();
+    return;
+  }
+
+  if (
+    (state.mode === "start" || state.mode === "levelComplete" || state.mode === "gameOver") &&
+    (e.key === "Enter" || e.key === " ")
+  ) {
+    if (state.mode === "gameOver") {
+      loadLevel(state.level);
+      state.mode = "playing";
+      state.running = true;
+      state.pulse = 1;
+      updateHud();
+    } else {
+      startGame();
+    }
     return;
   }
 
