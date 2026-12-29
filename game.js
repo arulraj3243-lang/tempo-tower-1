@@ -10,14 +10,16 @@ const startBtn = document.getElementById("start-btn");
 const restartBtn = document.getElementById("restart-btn");
 
 const state = {
+  mode: "start", // "start" | "playing"
   level: 1,
   bpm: 90,
   beat: 0,
   running: false,
   title: "TEMPO TOWER",
-  subtitle: "Press Start to Begin",
+  subtitle: "Climb in sync with the beat!",
   beatTimer: 0,
   lastTime: 0,
+  elapsed: 0,
   pulse: 0,
   rafId: null,
 };
@@ -94,83 +96,141 @@ function updateHud() {
   beatDisplay.textContent = `Beat: ${state.beat}`;
 }
 
+function drawStartScreen() {
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 11, 26, 0.62)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Card panel
+  const panelW = 540;
+  const panelH = 340;
+  const panelX = (canvas.width - panelW) / 2;
+  const panelY = (canvas.height - panelH) / 2;
+
+  ctx.fillStyle = "rgba(22, 18, 52, 0.88)";
+  ctx.strokeStyle = "rgba(125, 249, 255, 0.65)";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#ff4fd8";
+  ctx.shadowBlur = 22;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  // Title
+  ctx.textAlign = "center";
+  ctx.shadowColor = "#ff4fd8";
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 46px system-ui, sans-serif";
+  ctx.fillText(state.title, canvas.width / 2, panelY + 70);
+
+  // Subtitle
+  ctx.shadowColor = "#00f5ff";
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = "#9ff7ff";
+  ctx.font = "18px system-ui, sans-serif";
+  ctx.fillText(state.subtitle, canvas.width / 2, panelY + 104);
+
+  // Instructions
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "bold 16px system-ui, sans-serif";
+  ctx.fillText("INSTRUCTIONS", canvas.width / 2, panelY + 148);
+
+  const lines = [
+    "• Use Arrow Keys / A & D to move between platforms",
+    "• Press Space / W / Up on the beat to jump higher",
+    "• Level 1: Learn the basic rhythm mechanics",
+    "• Level 2: Environmental switches & resource limits",
+    "• Level 3: Complex platforms & faster tempo",
+  ];
+
+  ctx.fillStyle = "#e6ecff";
+  ctx.font = "15px system-ui, sans-serif";
+  lines.forEach((line, i) => {
+    ctx.fillText(line, canvas.width / 2, panelY + 180 + i * 26);
+  });
+
+  // Start prompt
+  ctx.fillStyle = "#5dff9e";
+  ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.fillText("Click Start or press Enter to begin", canvas.width / 2, panelY + 314);
+  ctx.restore();
+}
+
+function update(dt) {
+  state.elapsed += dt;
+
+  if (state.mode === "playing") {
+    const beatInterval = 60 / state.bpm;
+    state.beatTimer += dt;
+    if (state.beatTimer >= beatInterval) {
+      state.beatTimer -= beatInterval;
+      state.beat += 1;
+      state.pulse = 1;
+      updateHud();
+    } else {
+      state.pulse = Math.max(0, state.pulse - dt * 2.8);
+    }
+  } else {
+    // Gentle ambient pulse on the start screen
+    state.pulse = 0.25 + Math.sin(state.elapsed * 2.5) * 0.15;
+  }
+}
+
 function render() {
   drawBackground();
   drawGlowingPlatforms();
 
-  if (!state.running) {
-    ctx.save();
-    ctx.fillStyle = "rgba(9, 11, 26, 0.45)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.textAlign = "center";
-    ctx.shadowColor = "#ff4fd8";
-    ctx.shadowBlur = 18;
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 52px system-ui, sans-serif";
-    ctx.fillText(state.title, canvas.width / 2, canvas.height / 2 - 14);
-
-    ctx.shadowColor = "#00f5ff";
-    ctx.shadowBlur = 10;
-    ctx.fillStyle = "#d8f8ff";
-    ctx.font = "19px system-ui, sans-serif";
-    ctx.fillText(state.subtitle, canvas.width / 2, canvas.height / 2 + 24);
-    ctx.restore();
+  if (state.mode === "start") {
+    drawStartScreen();
   }
 }
 
-function loop(timestamp) {
-  if (!state.running) return;
+function gameLoop(timestamp) {
   if (!state.lastTime) state.lastTime = timestamp;
-  const dt = (timestamp - state.lastTime) / 1000;
+  const dt = Math.min((timestamp - state.lastTime) / 1000, 0.05);
   state.lastTime = timestamp;
 
-  const beatInterval = 60 / state.bpm;
-  state.beatTimer += dt;
-  if (state.beatTimer >= beatInterval) {
-    state.beatTimer -= beatInterval;
-    state.beat += 1;
-    state.pulse = 1;
-    updateHud();
-  } else {
-    state.pulse = Math.max(0, state.pulse - dt * 2.8);
-  }
-
+  update(dt);
   render();
-  state.rafId = requestAnimationFrame(loop);
+  state.rafId = requestAnimationFrame(gameLoop);
 }
 
 function startGame() {
-  if (state.running) return;
+  if (state.mode === "playing") return;
+  state.mode = "playing";
   state.running = true;
-  state.subtitle = "Running...";
-  state.lastTime = 0;
+  state.beatTimer = 0;
+  state.pulse = 1;
   updateHud();
-  state.rafId = requestAnimationFrame(loop);
 }
 
 function restartGame() {
+  state.mode = "start";
   state.running = false;
-  if (state.rafId !== null) {
-    cancelAnimationFrame(state.rafId);
-    state.rafId = null;
-  }
   state.level = 1;
   state.bpm = 90;
   state.beat = 0;
   state.beatTimer = 0;
-  state.lastTime = 0;
   state.pulse = 0;
-  state.subtitle = "Press Start to Begin";
   updateHud();
-  render();
+}
+
+function handleKeyDown(e) {
+  if (state.mode === "start" && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    startGame();
+  }
 }
 
 function init() {
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", restartGame);
+  window.addEventListener("keydown", handleKeyDown);
   updateHud();
-  render();
+  state.rafId = requestAnimationFrame(gameLoop);
 }
 
 init();
