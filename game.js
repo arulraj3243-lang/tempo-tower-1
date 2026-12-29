@@ -404,14 +404,18 @@ const LEVEL_CONFIGS = {
   },
   2: {
     bpm: 105,
+    switches: [
+      { id: "bridge", x: 140, y: 416, r: 16, active: false, colorOff: "#ff5a79", colorOn: "#5dff9e", label: "BRIDGE" },
+      { id: "turbo", x: 615, y: 248, r: 16, active: false, colorOff: "#ffd166", colorOn: "#00f5ff", label: "SLOW" },
+    ],
     platforms: [
       { x: 270, y: 530, w: 260, h: 20, color: "#00f5ff", label: "LEVEL 2 START" },
-      { x: 80, y: 446, w: 145, h: 18, color: "#ff4fd8", baseX: 80, moveAmp: 60, beatsPerCycle: 4, phase: 0, dx: 0 },
+      { x: 80, y: 446, w: 145, h: 18, color: "#ff4fd8", baseX: 80, moveAmp: 0, beatsPerCycle: 4, phase: 0, dx: 0 },
       { x: 560, y: 446, w: 145, h: 18, color: "#ff4fd8", baseX: 560, moveAmp: 60, beatsPerCycle: 4, phase: Math.PI, dx: 0 },
-      { x: 325, y: 362, w: 135, h: 18, color: "#ffd166", baseX: 325, moveAmp: 125, beatsPerCycle: 3, phase: 0, dx: 0 },
+      { x: 325, y: 362, w: 135, h: 18, color: "#ffd166", baseX: 325, moveAmp: 125, beatsPerCycle: 3, phase: 0, dx: 0, switchId: "bridge", active: false },
       { x: 110, y: 278, w: 130, h: 18, color: "#5dff9e", baseX: 110, moveAmp: 75, beatsPerCycle: 2, phase: Math.PI / 2, dx: 0 },
-      { x: 550, y: 278, w: 130, h: 18, color: "#5dff9e", baseX: 550, moveAmp: 75, beatsPerCycle: 2, phase: -Math.PI / 2, dx: 0 },
-      { x: 320, y: 194, w: 140, h: 18, color: "#ff7b54", baseX: 320, moveAmp: 140, beatsPerCycle: 2, phase: 0, dx: 0 },
+      { x: 550, y: 278, w: 130, h: 18, color: "#5dff9e", baseX: 550, moveAmp: 0, beatsPerCycle: 2, phase: -Math.PI / 2, dx: 0 },
+      { x: 320, y: 194, w: 140, h: 18, color: "#ff7b54", baseX: 320, moveAmp: 140, beatsPerCycle: 2, speedSwitchId: "turbo", phase: 0, dx: 0 },
       { x: 95, y: 110, w: 125, h: 18, color: "#b16cff", baseX: 95, moveAmp: 55, beatsPerCycle: 2, phase: 0, dx: 0 },
       { x: 575, y: 110, w: 125, h: 18, color: "#00f5ff", baseX: 575, moveAmp: 55, beatsPerCycle: 2, phase: Math.PI, dx: 0 },
       { x: 290, y: 26, w: 220, h: 20, color: "#ffd166", isGoal: true, label: "LEVEL 2 SUMMIT" },
@@ -420,12 +424,14 @@ const LEVEL_CONFIGS = {
 };
 
 let platforms = LEVEL_CONFIGS[1].platforms.map((p) => ({ ...p }));
+let switches = [];
 
 function loadLevel(levelNum) {
   const cfg = LEVEL_CONFIGS[levelNum] || LEVEL_CONFIGS[1];
   state.level = LEVEL_CONFIGS[levelNum] ? levelNum : 1;
   state.bpm = cfg.bpm;
   platforms = cfg.platforms.map((p) => ({ ...p }));
+  switches = (cfg.switches || []).map((s) => ({ ...s }));
   state.beatTimer = 0;
   state.beatPhase = 0;
   state.measureBeat = 1;
@@ -435,11 +441,92 @@ function loadLevel(levelNum) {
   updateHud();
 }
 
+function playSwitchSound() {
+  if (state.muted || !audioCtx || audioCtx.state !== "running") return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(520, now);
+  osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+  gain.gain.setValueAtTime(0.14, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 0.18);
+}
+
+function updateSwitches() {
+  const px = player.x + player.w / 2;
+  const py = player.y + player.h / 2;
+
+  for (const sw of switches) {
+    if (sw.active) continue;
+    const dist = Math.hypot(px - sw.x, py - sw.y);
+    if (dist <= sw.r + 22) {
+      sw.active = true;
+      playSwitchSound();
+      // Activate platforms linked to this switch
+      for (const p of platforms) {
+        if (p.switchId === sw.id) p.active = true;
+      }
+      state.timingText = `${sw.label} SWITCH ON!`;
+      state.timingColor = sw.colorOn;
+      state.timingTimer = 1.0;
+      state.timingPopX = sw.x;
+      state.timingPopY = sw.y - 24;
+    }
+  }
+}
+
+function drawSwitches() {
+  for (const sw of switches) {
+    const drawY = sw.y - state.cameraY;
+    const color = sw.active ? sw.colorOn : sw.colorOff;
+
+    ctx.save();
+    // Base pedestal
+    ctx.fillStyle = "#1c2248";
+    ctx.fillRect(sw.x - 14, drawY + 6, 28, 6);
+
+    // Pulsing outer ring
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.45 + state.pulse * 0.45;
+    ctx.beginPath();
+    ctx.arc(sw.x, drawY, sw.r + 4 + state.pulse * 5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Glowing orb
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = sw.active ? 20 : 12;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(sw.x, drawY, sw.r - 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Status label
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = color;
+    ctx.font = "bold 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${sw.label}: ${sw.active ? "ON" : "OFF"}`, sw.x, drawY - sw.r - 6);
+    ctx.restore();
+  }
+}
+
 function updatePlatforms(beatTime) {
   for (const p of platforms) {
     if (p.moveAmp && p.beatsPerCycle) {
       const prevX = p.x;
-      const angle = (beatTime / p.beatsPerCycle) * Math.PI * 2 + (p.phase || 0);
+      let cycle = p.beatsPerCycle;
+      if (p.speedSwitchId) {
+        const sw = switches.find((s) => s.id === p.speedSwitchId);
+        if (sw && sw.active) cycle = p.beatsPerCycle * 2; // Slowed down when switch is ON
+      }
+      const angle = (beatTime / cycle) * Math.PI * 2 + (p.phase || 0);
       p.x = p.baseX + Math.sin(angle) * p.moveAmp;
       // Keep inside canvas horizontally
       if (p.x < 12) p.x = 12;
@@ -492,8 +579,26 @@ function drawGlowingPlatforms() {
     const drawY = p.y - state.cameraY;
     if (drawY < -60 || drawY > canvas.height + 60) return;
 
+    const isInactive = p.switchId && !p.active;
     const beatBoost = (state.beat + idx) % 2 === 0 ? state.pulse : state.pulse * 0.35;
     ctx.save();
+    if (isInactive) {
+      ctx.globalAlpha = 0.28;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.roundRect(p.x, drawY, p.w, p.h, 8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("LOCKED (HIT SWITCH)", p.x + p.w / 2, drawY - 6);
+      ctx.restore();
+      return;
+    }
+
     ctx.shadowColor = p.color;
     ctx.shadowBlur = (p.isGoal ? 22 : 14) + beatBoost * 18;
     ctx.fillStyle = p.color;
@@ -648,6 +753,7 @@ function updatePlayer(dt) {
   player.grounded = false;
   if (player.vy >= 0) {
     for (const p of platforms) {
+      if (p.switchId && !p.active) continue;
       const overlapsX = player.x + player.w - 4 > p.x && player.x + 4 < p.x + p.w;
       const crossedTop = prevBottom <= p.y + 10 && player.y + player.h >= p.y;
       if (overlapsX && crossedTop) {
@@ -887,6 +993,7 @@ function update(dt) {
     updatePlatforms(state.beat + state.beatPhase);
 
     updatePlayer(dt);
+    updateSwitches();
   } else {
     // Gentle ambient pulse on the start screen
     state.pulse = 0.25 + Math.sin(state.elapsed * 2.5) * 0.15;
@@ -897,6 +1004,7 @@ function update(dt) {
 function render() {
   drawBackground();
   drawGlowingPlatforms();
+  drawSwitches();
   drawPlayer();
 
   if (state.mode === "playing") {
