@@ -211,16 +211,32 @@ function resetPlayer() {
 
 const platforms = [
   { x: 240, y: 530, w: 320, h: 20, color: "#00f5ff", label: "START" },
-  { x: 90, y: 445, w: 185, h: 18, color: "#ff4fd8" },
-  { x: 525, y: 445, w: 185, h: 18, color: "#ff4fd8" },
-  { x: 300, y: 360, w: 200, h: 18, color: "#ffd166" },
-  { x: 110, y: 275, w: 180, h: 18, color: "#5dff9e" },
-  { x: 500, y: 275, w: 180, h: 18, color: "#5dff9e" },
-  { x: 280, y: 190, w: 190, h: 18, color: "#ff7b54" },
-  { x: 95, y: 105, w: 185, h: 18, color: "#b16cff" },
-  { x: 485, y: 105, w: 185, h: 18, color: "#00f5ff" },
+  { x: 90, y: 445, w: 185, h: 18, color: "#ff4fd8", baseX: 90, moveAmp: 55, beatsPerCycle: 4, phase: 0, dx: 0 },
+  { x: 525, y: 445, w: 185, h: 18, color: "#ff4fd8", baseX: 525, moveAmp: 55, beatsPerCycle: 4, phase: Math.PI, dx: 0 },
+  { x: 300, y: 360, w: 200, h: 18, color: "#ffd166", baseX: 300, moveAmp: 95, beatsPerCycle: 4, phase: Math.PI / 2, dx: 0 },
+  { x: 110, y: 275, w: 180, h: 18, color: "#5dff9e", baseX: 110, moveAmp: 65, beatsPerCycle: 2, phase: 0, dx: 0 },
+  { x: 500, y: 275, w: 180, h: 18, color: "#5dff9e", baseX: 500, moveAmp: 65, beatsPerCycle: 2, phase: Math.PI, dx: 0 },
+  { x: 280, y: 190, w: 190, h: 18, color: "#ff7b54", baseX: 280, moveAmp: 110, beatsPerCycle: 4, phase: 0, dx: 0 },
+  { x: 95, y: 105, w: 185, h: 18, color: "#b16cff", baseX: 95, moveAmp: 60, beatsPerCycle: 2, phase: Math.PI / 2, dx: 0 },
+  { x: 485, y: 105, w: 185, h: 18, color: "#00f5ff", baseX: 485, moveAmp: 60, beatsPerCycle: 2, phase: -Math.PI / 2, dx: 0 },
   { x: 265, y: 20, w: 270, h: 20, color: "#ffd166", isGoal: true, label: "SUMMIT" },
 ];
+
+function updatePlatforms(beatTime) {
+  for (const p of platforms) {
+    if (p.moveAmp && p.beatsPerCycle) {
+      const prevX = p.x;
+      const angle = (beatTime / p.beatsPerCycle) * Math.PI * 2 + (p.phase || 0);
+      p.x = p.baseX + Math.sin(angle) * p.moveAmp;
+      // Keep inside canvas horizontally
+      if (p.x < 12) p.x = 12;
+      if (p.x + p.w > canvas.width - 12) p.x = canvas.width - 12 - p.w;
+      p.dx = p.x - prevX;
+    } else {
+      p.dx = 0;
+    }
+  }
+}
 
 function drawBackground() {
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
@@ -396,6 +412,8 @@ function updatePlayer(dt) {
         player.y = p.y - player.h;
         player.vy = 0;
         player.grounded = true;
+        // Carry player smoothly with beat-synced moving platforms
+        if (p.dx) player.x += p.dx;
         if (!wasGrounded) player.landingFlash = 1;
         if (p.isGoal) state.reachedSummit = true;
         break;
@@ -622,11 +640,13 @@ function update(dt) {
       state.pulse = Math.max(0, state.pulse - dt * 2.8);
     }
     state.beatPhase = Math.min(1, state.beatTimer / beatInterval);
+    updatePlatforms(state.beat + state.beatPhase);
 
     updatePlayer(dt);
   } else {
     // Gentle ambient pulse on the start screen
     state.pulse = 0.25 + Math.sin(state.elapsed * 2.5) * 0.15;
+    updatePlatforms(state.elapsed * (state.bpm / 60) * 0.5);
   }
 }
 
