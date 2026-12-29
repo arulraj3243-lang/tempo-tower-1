@@ -100,9 +100,13 @@ function playBeatSound(beatIndex) {
 function evaluateBeatTiming() {
   const phase = state.beatPhase; // 0..1 within current beat
   const distToBeat = Math.min(phase, 1 - phase);
+  const tight = LEVEL_CONFIGS[state.level] && LEVEL_CONFIGS[state.level].tightTiming;
+  const perfectWindow = tight ? 0.1 : 0.12;
+  const earlyThreshold = tight ? 0.78 : 0.72;
+  const lateThreshold = tight ? 0.22 : 0.28;
 
   let result = "missed";
-  if (distToBeat <= 0.12) {
+  if (distToBeat <= perfectWindow) {
     result = "perfect";
     state.timingColor = "#5dff9e";
     state.timingTimer = 0.85;
@@ -112,7 +116,7 @@ function evaluateBeatTiming() {
     const gained = 100 + bonus;
     state.score += gained;
     state.timingText = bonus > 0 ? `PERFECT! +${gained}` : `PERFECT! +100`;
-  } else if (phase >= 0.72) {
+  } else if (phase >= earlyThreshold) {
     result = "good";
     state.timingColor = "#ffd166";
     state.timingTimer = 0.75;
@@ -122,7 +126,7 @@ function evaluateBeatTiming() {
     const gained = 50 + bonus;
     state.score += gained;
     state.timingText = bonus > 0 ? `GOOD · EARLY +${gained}` : `GOOD · EARLY +50`;
-  } else if (phase <= 0.28) {
+  } else if (phase <= lateThreshold) {
     result = "good";
     state.timingColor = "#ffd166";
     state.timingTimer = 0.75;
@@ -362,6 +366,13 @@ function drawLevelCompleteScreen() {
     ctx.fillText("Level 3 Unlocked! (Progress Saved)", canvas.width / 2, panelY + 248);
     ctx.fillStyle = "#e6ecff";
     ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("Press Enter / Space for Level 3  •  R to Restart", canvas.width / 2, panelY + 290);
+  } else if (state.level === 3) {
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "bold 17px system-ui, sans-serif";
+    ctx.fillText("ALL LEVELS COMPLETE! You conquered Tempo Tower!", canvas.width / 2, panelY + 248);
+    ctx.fillStyle = "#e6ecff";
+    ctx.font = "14px system-ui, sans-serif";
     ctx.fillText("Press R or click Restart to play again", canvas.width / 2, panelY + 290);
   } else {
     ctx.fillStyle = "#e6ecff";
@@ -423,6 +434,29 @@ const LEVEL_CONFIGS = {
       { x: 95, y: 110, w: 125, h: 18, color: "#b16cff", baseX: 95, moveAmp: 55, beatsPerCycle: 2, phase: 0, dx: 0 },
       { x: 575, y: 110, w: 125, h: 18, color: "#00f5ff", baseX: 575, moveAmp: 55, beatsPerCycle: 2, phase: Math.PI, dx: 0 },
       { x: 290, y: 26, w: 220, h: 20, color: "#ffd166", isGoal: true, label: "LEVEL 2 SUMMIT" },
+    ],
+  },
+  3: {
+    bpm: 128,
+    maxEnergy: 10,
+    tightTiming: true,
+    switches: [
+      { id: "gate3", x: 645, y: 416, r: 16, active: false, colorOff: "#ff5a79", colorOn: "#5dff9e", label: "GATE" },
+      { id: "slow3", x: 135, y: 162, r: 16, active: false, colorOff: "#ffd166", colorOn: "#00f5ff", label: "SLOW" },
+    ],
+    platforms: [
+      { x: 290, y: 530, w: 220, h: 20, color: "#00f5ff", label: "LEVEL 3 START" },
+      { x: 95, y: 446, w: 120, h: 18, color: "#ff4fd8", baseX: 95, moveAmp: 65, beatsPerCycle: 2, phase: 0, dx: 0 },
+      { x: 590, y: 446, w: 115, h: 18, color: "#ff4fd8", baseX: 590, moveAmp: 0, beatsPerCycle: 2, phase: 0, dx: 0 },
+      { x: 335, y: 362, w: 120, h: 18, color: "#ffd166", baseX: 335, moveAmp: 155, beatsPerCycle: 2, phase: Math.PI / 2, dx: 0, switchId: "gate3", active: false },
+      { x: 105, y: 278, w: 115, h: 18, color: "#5dff9e", baseX: 105, moveAmp: 85, beatsPerCycle: 2, phase: 0, dx: 0 },
+      { x: 565, y: 278, w: 115, h: 18, color: "#5dff9e", baseX: 565, moveAmp: 85, beatsPerCycle: 2, phase: Math.PI, dx: 0 },
+      { x: 80, y: 192, w: 115, h: 18, color: "#ff7b54", baseX: 80, moveAmp: 0, beatsPerCycle: 2, phase: 0, dx: 0 },
+      { x: 350, y: 106, w: 120, h: 18, color: "#b16cff", baseX: 350, moveAmp: 165, beatsPerCycle: 2, speedSwitchId: "slow3", phase: 0, dx: 0 },
+      { x: 110, y: 20, w: 115, h: 18, color: "#00f5ff", baseX: 110, moveAmp: 75, beatsPerCycle: 3, phase: Math.PI / 2, dx: 0 },
+      { x: 560, y: 20, w: 115, h: 18, color: "#00f5ff", baseX: 560, moveAmp: 75, beatsPerCycle: 3, phase: -Math.PI / 2, dx: 0 },
+      { x: 335, y: -64, w: 120, h: 18, color: "#ff4fd8", baseX: 335, moveAmp: 145, beatsPerCycle: 2, phase: Math.PI, dx: 0 },
+      { x: 300, y: -146, w: 200, h: 20, color: "#ffd166", isGoal: true, label: "TOWER SUMMIT" },
     ],
   },
 };
@@ -1102,6 +1136,14 @@ function startGame() {
   ensureAudio();
   if (state.mode === "levelComplete" && state.level === 1 && state.unlockedLevel >= 2) {
     loadLevel(2);
+    state.mode = "playing";
+    state.running = true;
+    state.pulse = 1;
+    updateHud();
+    return;
+  }
+  if (state.mode === "levelComplete" && state.level === 2 && state.unlockedLevel >= 3) {
+    loadLevel(3);
     state.mode = "playing";
     state.running = true;
     state.pulse = 1;
