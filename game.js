@@ -6,6 +6,9 @@ const ctx = canvas.getContext("2d");
 const levelDisplay = document.getElementById("level-display");
 const bpmDisplay = document.getElementById("bpm-display");
 const beatDisplay = document.getElementById("beat-display");
+const scoreDisplay = document.getElementById("score-display");
+const comboDisplay = document.getElementById("combo-display");
+const timingDisplay = document.getElementById("timing-display");
 const startBtn = document.getElementById("start-btn");
 const restartBtn = document.getElementById("restart-btn");
 
@@ -16,6 +19,9 @@ const state = {
   beat: 0,
   measureBeat: 1,
   beatPhase: 0,
+  score: 0,
+  combo: 0,
+  maxCombo: 0,
   muted: false,
   timingText: "",
   timingColor: "#ffffff",
@@ -89,39 +95,48 @@ function evaluateBeatTiming() {
   const phase = state.beatPhase; // 0..1 within current beat
   const distToBeat = Math.min(phase, 1 - phase);
 
+  let result = "missed";
   if (distToBeat <= 0.12) {
-    state.timingText = "PERFECT!";
+    result = "perfect";
     state.timingColor = "#5dff9e";
     state.timingTimer = 0.85;
-    state.timingPopY = player.y - 16;
-    state.timingPopX = player.x + player.w / 2;
-    return "perfect";
-  }
-
-  if (phase >= 0.72) {
-    state.timingText = "GOOD · EARLY";
+    state.combo += 1;
+    if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+    const bonus = state.combo >= 5 ? Math.floor(state.combo / 5) * 50 : 0;
+    const gained = 100 + bonus;
+    state.score += gained;
+    state.timingText = bonus > 0 ? `PERFECT! +${gained}` : `PERFECT! +100`;
+  } else if (phase >= 0.72) {
+    result = "good";
     state.timingColor = "#ffd166";
     state.timingTimer = 0.75;
-    state.timingPopY = player.y - 16;
-    state.timingPopX = player.x + player.w / 2;
-    return "good";
-  }
-
-  if (phase <= 0.28) {
-    state.timingText = "GOOD · LATE";
+    state.combo += 1;
+    if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+    const bonus = state.combo >= 5 ? Math.floor(state.combo / 5) * 25 : 0;
+    const gained = 50 + bonus;
+    state.score += gained;
+    state.timingText = bonus > 0 ? `GOOD · EARLY +${gained}` : `GOOD · EARLY +50`;
+  } else if (phase <= 0.28) {
+    result = "good";
     state.timingColor = "#ffd166";
     state.timingTimer = 0.75;
-    state.timingPopY = player.y - 16;
-    state.timingPopX = player.x + player.w / 2;
-    return "good";
+    state.combo += 1;
+    if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+    const bonus = state.combo >= 5 ? Math.floor(state.combo / 5) * 25 : 0;
+    const gained = 50 + bonus;
+    state.score += gained;
+    state.timingText = bonus > 0 ? `GOOD · LATE +${gained}` : `GOOD · LATE +50`;
+  } else {
+    state.timingText = "MISSED";
+    state.timingColor = "#ff5a79";
+    state.timingTimer = 0.65;
+    state.combo = 0;
   }
 
-  state.timingText = "MISSED";
-  state.timingColor = "#ff5a79";
-  state.timingTimer = 0.65;
   state.timingPopY = player.y - 16;
   state.timingPopX = player.x + player.w / 2;
-  return "missed";
+  updateHud();
+  return result;
 }
 
 function drawBeatTracker() {
@@ -354,6 +369,10 @@ function updateHud() {
   levelDisplay.textContent = `Level: ${state.level}`;
   bpmDisplay.textContent = `BPM: ${state.bpm}`;
   beatDisplay.textContent = `Beat: ${state.beat} (${state.measureBeat}/4)`;
+  scoreDisplay.textContent = `Score: ${state.score}`;
+  comboDisplay.textContent = `Combo: ${state.combo}${state.combo >= 5 ? "★" : ""}`;
+  timingDisplay.textContent = `Timing: ${state.timingText || "--"}`;
+  timingDisplay.style.color = state.timingText ? state.timingColor : "";
 }
 
 function drawStartScreen() {
@@ -749,6 +768,9 @@ function startGame() {
   state.beatTimer = 0;
   state.beatPhase = 0;
   state.measureBeat = 1;
+  state.score = 0;
+  state.combo = 0;
+  state.maxCombo = 0;
   state.pulse = 1;
   state.timingText = "";
   state.timingTimer = 0;
@@ -764,6 +786,9 @@ function restartGame() {
   state.beat = 0;
   state.measureBeat = 1;
   state.beatPhase = 0;
+  state.score = 0;
+  state.combo = 0;
+  state.maxCombo = 0;
   state.beatTimer = 0;
   state.pulse = 0;
   state.timingText = "";
