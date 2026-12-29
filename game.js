@@ -14,9 +14,10 @@ const startBtn = document.getElementById("start-btn");
 const restartBtn = document.getElementById("restart-btn");
 
 const state = {
-  mode: "start", // "start" | "playing" | "levelComplete"
+  mode: "start", // "start" | "playing" | "levelComplete" | "victory"
   level: 1,
   unlockedLevel: 1,
+  completedLevels: [],
   bestScore: 0,
   bestCombo: 0,
   bpm: 75,
@@ -274,6 +275,9 @@ function loadProgress() {
     if (typeof saved.unlockedLevel === "number") {
       state.unlockedLevel = Math.max(1, saved.unlockedLevel);
     }
+    if (Array.isArray(saved.completedLevels)) {
+      state.completedLevels = saved.completedLevels.filter((n) => typeof n === "number");
+    }
     if (typeof saved.bestScore === "number") state.bestScore = saved.bestScore;
     if (typeof saved.bestCombo === "number") state.bestCombo = saved.bestCombo;
   } catch (_) {
@@ -287,6 +291,7 @@ function saveProgress() {
       STORAGE_KEY,
       JSON.stringify({
         unlockedLevel: state.unlockedLevel,
+        completedLevels: state.completedLevels,
         bestScore: state.bestScore,
         bestCombo: state.bestCombo,
       })
@@ -304,13 +309,16 @@ function getComboAchievement(maxCombo) {
 }
 
 function completeCurrentLevel() {
-  if (state.mode === "levelComplete") return;
+  if (state.mode === "levelComplete" || state.mode === "victory") return;
   state.reachedSummit = true;
-  state.mode = "levelComplete";
   state.running = false;
   keys.left = false;
   keys.right = false;
 
+  if (!state.completedLevels.includes(state.level)) {
+    state.completedLevels.push(state.level);
+    state.completedLevels.sort((a, b) => a - b);
+  }
   if (state.score > state.bestScore) state.bestScore = state.score;
   if (state.maxCombo > state.bestCombo) state.bestCombo = state.maxCombo;
   if (state.level === 1 && state.unlockedLevel < 2) {
@@ -318,8 +326,80 @@ function completeCurrentLevel() {
   } else if (state.level === 2 && state.unlockedLevel < 3) {
     state.unlockedLevel = 3;
   }
+
+  state.mode = state.level === 3 ? "victory" : "levelComplete";
   saveProgress();
   updateHud();
+}
+
+function drawVictoryScreen() {
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 11, 26, 0.78)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const panelW = 540;
+  const panelH = 350;
+  const panelX = (canvas.width - panelW) / 2;
+  const panelY = (canvas.height - panelH) / 2;
+
+  ctx.fillStyle = "rgba(22, 16, 56, 0.95)";
+  ctx.strokeStyle = "#ffd166";
+  ctx.lineWidth = 3;
+  ctx.shadowColor = "#ff4fd8";
+  ctx.shadowBlur = 28;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.shadowColor = "#ffd166";
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "bold 36px system-ui, sans-serif";
+  ctx.fillText("VICTORY!", canvas.width / 2, panelY + 62);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#9ff7ff";
+  ctx.font = "17px system-ui, sans-serif";
+  ctx.fillText("You conquered all of Tempo Tower!", canvas.width / 2, panelY + 94);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 22px system-ui, sans-serif";
+  ctx.fillText(`Total Score: ${state.score}`, canvas.width / 2, panelY + 144);
+
+  ctx.fillStyle = "#d6e0ff";
+  ctx.font = "15px system-ui, sans-serif";
+  ctx.fillText(`Best Score: ${state.bestScore}`, canvas.width / 2, panelY + 172);
+
+  const levelsText = state.completedLevels.length
+    ? state.completedLevels.join(", ")
+    : "3";
+  ctx.fillStyle = "#ff4fd8";
+  ctx.font = "bold 17px system-ui, sans-serif";
+  ctx.fillText(
+    `Completed Levels: ${levelsText} (${state.completedLevels.length}/3)`,
+    canvas.width / 2,
+    panelY + 212
+  );
+
+  const achievement = getComboAchievement(state.bestCombo);
+  ctx.fillStyle = "#5dff9e";
+  ctx.font = "bold 17px system-ui, sans-serif";
+  ctx.fillText(
+    `Best Combo: ${state.bestCombo}  •  ${achievement}`,
+    canvas.width / 2,
+    panelY + 246
+  );
+
+  ctx.fillStyle = "#9ff7ff";
+  ctx.font = "13px system-ui, sans-serif";
+  ctx.fillText("All progress & unlocked levels saved!", canvas.width / 2, panelY + 282);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 14px system-ui, sans-serif";
+  ctx.fillText("Press R or click Restart to play again", canvas.width / 2, panelY + 318);
+  ctx.restore();
 }
 
 function drawLevelCompleteScreen() {
@@ -1168,6 +1248,10 @@ function render() {
 
   if (state.mode === "levelComplete") {
     drawLevelCompleteScreen();
+  }
+
+  if (state.mode === "victory") {
+    drawVictoryScreen();
   }
 }
 
