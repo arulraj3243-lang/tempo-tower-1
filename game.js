@@ -6,13 +6,16 @@ const ctx = canvas.getContext("2d");
 const levelDisplay = document.getElementById("level-display");
 const bpmDisplay = document.getElementById("bpm-display");
 const beatDisplay = document.getElementById("beat-display");
+const startBtn = document.getElementById("start-btn");
+const restartBtn = document.getElementById("restart-btn");
 
 const state = {
   level: 1,
   bpm: 90,
   beat: 0,
+  running: false,
   title: "TEMPO TOWER",
-  subtitle: "G0372 - Phase 1 Initialized",
+  subtitle: "Press Start to Begin",
 };
 
 function updateHud() {
@@ -41,18 +44,38 @@ function render() {
     ctx.stroke();
   }
 
-  // Center placeholder title
+  // Center title text
   ctx.fillStyle = "#7df9ff";
-  ctx.font = "bold 36px system-ui, sans-serif";
+  ctx.font = "bold 48px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(state.title, canvas.width / 2, canvas.height / 2 - 12);
+  ctx.fillText(state.title, canvas.width / 2, canvas.height / 2 - 14);
 
   ctx.fillStyle = "#b7c0e0";
-  ctx.font = "16px system-ui, sans-serif";
-  ctx.fillText(state.subtitle, canvas.width / 2, canvas.height / 2 + 20);
+  ctx.font = "18px system-ui, sans-serif";
+  ctx.fillText(state.subtitle, canvas.width / 2, canvas.height / 2 + 24);
+}
+
+function startGame() {
+  if (state.running) return;
+  state.running = true;
+  state.subtitle = "Running...";
+  updateHud();
+  render();
+}
+
+function restartGame() {
+  state.running = false;
+  state.level = 1;
+  state.bpm = 90;
+  state.beat = 0;
+  state.subtitle = "Press Start to Begin";
+  updateHud();
+  render();
 }
 
 function init() {
+  startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", restartGame);
   updateHud();
   render();
 }
