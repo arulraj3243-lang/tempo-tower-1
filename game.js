@@ -13,8 +13,11 @@ const startBtn = document.getElementById("start-btn");
 const restartBtn = document.getElementById("restart-btn");
 
 const state = {
-  mode: "start", // "start" | "playing"
+  mode: "start", // "start" | "playing" | "levelComplete"
   level: 1,
+  unlockedLevel: 1,
+  bestScore: 0,
+  bestCombo: 0,
   bpm: 75,
   beat: 0,
   measureBeat: 1,
@@ -239,6 +242,119 @@ const player = {
   trail: [],
   landingFlash: 0,
 };
+
+const STORAGE_KEY = "tempoTowerProgress";
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (typeof saved.unlockedLevel === "number") {
+      state.unlockedLevel = Math.max(1, saved.unlockedLevel);
+    }
+    if (typeof saved.bestScore === "number") state.bestScore = saved.bestScore;
+    if (typeof saved.bestCombo === "number") state.bestCombo = saved.bestCombo;
+  } catch (_) {
+    // Ignore storage errors
+  }
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        unlockedLevel: state.unlockedLevel,
+        bestScore: state.bestScore,
+        bestCombo: state.bestCombo,
+      })
+    );
+  } catch (_) {
+    // Ignore storage errors
+  }
+}
+
+function getComboAchievement(maxCombo) {
+  if (maxCombo >= 10) return "Rhythm Master";
+  if (maxCombo >= 5) return "Beat Keeper";
+  if (maxCombo >= 2) return "Steady Climber";
+  return "First Steps";
+}
+
+function completeCurrentLevel() {
+  if (state.mode === "levelComplete") return;
+  state.reachedSummit = true;
+  state.mode = "levelComplete";
+  state.running = false;
+  keys.left = false;
+  keys.right = false;
+
+  if (state.score > state.bestScore) state.bestScore = state.score;
+  if (state.maxCombo > state.bestCombo) state.bestCombo = state.maxCombo;
+  if (state.level === 1 && state.unlockedLevel < 2) {
+    state.unlockedLevel = 2;
+  }
+  saveProgress();
+  updateHud();
+}
+
+function drawLevelCompleteScreen() {
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 11, 26, 0.72)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const panelW = 500;
+  const panelH = 320;
+  const panelX = (canvas.width - panelW) / 2;
+  const panelY = (canvas.height - panelH) / 2;
+
+  ctx.fillStyle = "rgba(22, 18, 52, 0.94)";
+  ctx.strokeStyle = "rgba(255, 209, 102, 0.85)";
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = "#ffd166";
+  ctx.shadowBlur = 24;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.shadowColor = "#ff4fd8";
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "bold 36px system-ui, sans-serif";
+  ctx.fillText(`LEVEL ${state.level} COMPLETE!`, canvas.width / 2, panelY + 62);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#9ff7ff";
+  ctx.font = "16px system-ui, sans-serif";
+  ctx.fillText("Awesome climb! You mastered the rhythm!", canvas.width / 2, panelY + 96);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.fillText(`Final Score: ${state.score}`, canvas.width / 2, panelY + 144);
+
+  ctx.fillStyle = "#d6e0ff";
+  ctx.font = "15px system-ui, sans-serif";
+  ctx.fillText(`Best Score: ${state.bestScore}`, canvas.width / 2, panelY + 172);
+
+  const achievement = getComboAchievement(state.maxCombo);
+  ctx.fillStyle = "#5dff9e";
+  ctx.font = "bold 17px system-ui, sans-serif";
+  ctx.fillText(`Max Combo: ${state.maxCombo}  •  ${achievement}`, canvas.width / 2, panelY + 210);
+
+  if (state.unlockedLevel >= 2) {
+    ctx.fillStyle = "#ff4fd8";
+    ctx.font = "bold 16px system-ui, sans-serif";
+    ctx.fillText("Level 2 Unlocked! (Progress Saved)", canvas.width / 2, panelY + 248);
+  }
+
+  ctx.fillStyle = "#e6ecff";
+  ctx.font = "14px system-ui, sans-serif";
+  ctx.fillText("Press R or click Restart to play again", canvas.width / 2, panelY + 290);
+  ctx.restore();
+}
 
 function resetPlayer() {
   player.x = 384;
@@ -493,7 +609,9 @@ function updatePlayer(dt) {
         // Carry player smoothly with beat-synced moving platforms
         if (p.dx) player.x += p.dx;
         if (!wasGrounded) player.landingFlash = 1;
-        if (p.isGoal) state.reachedSummit = true;
+        if (p.isGoal && !state.reachedSummit) {
+          completeCurrentLevel();
+        }
         break;
       }
     }
@@ -775,6 +893,10 @@ function render() {
   if (state.mode === "start") {
     drawStartScreen();
   }
+
+  if (state.mode === "levelComplete") {
+    drawLevelCompleteScreen();
+  }
 }
 
 function gameLoop(timestamp) {
@@ -881,6 +1003,7 @@ function handleBlur() {
 }
 
 function init() {
+  loadProgress();
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", restartGame);
   window.addEventListener("keydown", handleKeyDown);
