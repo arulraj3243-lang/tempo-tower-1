@@ -22,7 +22,12 @@ const state = {
   bpm: 75,
   beat: 0,
   measureBeat: 1,
+  measureLength: 4,
   beatPhase: 0,
+  beatTime: 0,
+  tempoSeqIndex: 0,
+  tempoNotice: "",
+  tempoNoticeTimer: 0,
   score: 0,
   combo: 0,
   maxCombo: 0,
@@ -190,10 +195,19 @@ function drawBeatTracker() {
   ctx.fillStyle = "#d6e0ff";
   ctx.font = "bold 12px system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`BPM ${state.bpm}  •  Beat ${state.measureBeat}/4`, barX, barY - 7);
+  ctx.fillText(`BPM ${state.bpm}  •  Beat ${state.measureBeat}/${state.measureLength}`, barX, barY - 7);
   ctx.textAlign = "right";
   ctx.fillStyle = state.muted ? "#ff7b54" : "#9ff7ff";
   ctx.fillText(state.muted ? "MUTED (M)" : "AUDIO ON (M)", barX + barW, barY - 7);
+
+  if (state.tempoNoticeTimer > 0) {
+    ctx.globalAlpha = Math.min(1, state.tempoNoticeTimer * 1.5);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ff4fd8";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.fillText(state.tempoNotice, centerX, barY - 46);
+    ctx.globalAlpha = 1;
+  }
 
   // Jump timing feedback above beat bar
   if (state.timingTimer > 0) {
@@ -438,6 +452,8 @@ const LEVEL_CONFIGS = {
   },
   3: {
     bpm: 128,
+    tempoSequence: [128, 148, 118, 160],
+    alternatingMeters: [4, 3],
     maxEnergy: 10,
     tightTiming: true,
     switches: [
@@ -474,7 +490,12 @@ function loadLevel(levelNum) {
   switches = (cfg.switches || []).map((s) => ({ ...s }));
   state.beatTimer = 0;
   state.beatPhase = 0;
+  state.beatTime = 0;
   state.measureBeat = 1;
+  state.measureLength = cfg.alternatingMeters ? cfg.alternatingMeters[0] : 4;
+  state.tempoSeqIndex = 0;
+  state.tempoNotice = "";
+  state.tempoNoticeTimer = 0;
   state.timingText = "";
   state.timingTimer = 0;
   resetPlayer();
@@ -700,7 +721,7 @@ function drawGlowingPlatforms() {
 function updateHud() {
   levelDisplay.textContent = `Level: ${state.level}`;
   bpmDisplay.textContent = `BPM: ${state.bpm}`;
-  beatDisplay.textContent = `Beat: ${state.beat} (${state.measureBeat}/4)`;
+  beatDisplay.textContent = `Beat: ${state.beat} (${state.measureBeat}/${state.measureLength})`;
   scoreDisplay.textContent = `Score: ${state.score}`;
   comboDisplay.textContent = `Combo: ${state.combo}${state.combo >= 5 ? "★" : ""}`;
   timingDisplay.textContent = `Timing: ${state.timingText || "--"}`;
@@ -1041,22 +1062,51 @@ function update(dt) {
   if (state.timingTimer > 0) {
     state.timingTimer = Math.max(0, state.timingTimer - dt);
   }
+  if (state.tempoNoticeTimer > 0) {
+    state.tempoNoticeTimer = Math.max(0, state.tempoNoticeTimer - dt);
+  }
 
   if (state.mode === "playing") {
+    const cfg = LEVEL_CONFIGS[state.level];
+    const beatsDelta = dt * (state.bpm / 60);
+    state.beatTime += beatsDelta;
+
     const beatInterval = 60 / state.bpm;
     state.beatTimer += dt;
     if (state.beatTimer >= beatInterval) {
       state.beatTimer -= beatInterval;
       state.beat += 1;
-      state.measureBeat = ((state.beat - 1) % 4) + 1;
+
+      // Advance measure beat & alternating beat patterns (Level 3)
+      if (cfg && cfg.alternatingMeters) {
+        state.measureBeat += 1;
+        if (state.measureBeat > state.measureLength) {
+          state.measureBeat = 1;
+          const nextMeterIdx = Math.floor(state.beat / 4) % cfg.alternatingMeters.length;
+          state.measureLength = cfg.alternatingMeters[nextMeterIdx];
+        }
+      } else {
+        state.measureBeat = ((state.beat - 1) % 4) + 1;
+        state.measureLength = 4;
+      }
+
+      // Rapid tempo changes every 8 beats in Level 3
+      if (cfg && cfg.tempoSequence && state.beat % 8 === 0) {
+        state.tempoSeqIndex = (state.tempoSeqIndex + 1) % cfg.tempoSequence.length;
+        state.bpm = cfg.tempoSequence[state.tempoSeqIndex];
+        state.tempoNotice = `TEMPO SHIFT: ${state.bpm} BPM (${state.measureLength}/4)`;
+        state.tempoNoticeTimer = 1.6;
+      }
+
       state.pulse = 1;
-      playBeatSound(state.beat - 1);
+      playBeatSound(state.measureBeat - 1);
       updateHud();
     } else {
       state.pulse = Math.max(0, state.pulse - dt * 2.8);
     }
     state.beatPhase = Math.min(1, state.beatTimer / beatInterval);
-    updatePlatforms(state.beat + state.beatPhase);
+    // Smooth continuous beatTime keeps platforms synced across rapid tempo shifts
+    updatePlatforms(state.beatTime);
 
     updatePlayer(dt);
     updateSwitches();
