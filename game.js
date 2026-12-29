@@ -294,6 +294,8 @@ function completeCurrentLevel() {
   if (state.maxCombo > state.bestCombo) state.bestCombo = state.maxCombo;
   if (state.level === 1 && state.unlockedLevel < 2) {
     state.unlockedLevel = 2;
+  } else if (state.level === 2 && state.unlockedLevel < 3) {
+    state.unlockedLevel = 3;
   }
   saveProgress();
   updateHud();
@@ -344,15 +346,25 @@ function drawLevelCompleteScreen() {
   ctx.font = "bold 17px system-ui, sans-serif";
   ctx.fillText(`Max Combo: ${state.maxCombo}  •  ${achievement}`, canvas.width / 2, panelY + 210);
 
-  if (state.unlockedLevel >= 2) {
+  if (state.level === 1 && state.unlockedLevel >= 2) {
     ctx.fillStyle = "#ff4fd8";
     ctx.font = "bold 16px system-ui, sans-serif";
     ctx.fillText("Level 2 Unlocked! (Progress Saved)", canvas.width / 2, panelY + 248);
+    ctx.fillStyle = "#e6ecff";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("Press Enter / Space for Level 2  •  R to Restart", canvas.width / 2, panelY + 290);
+  } else if (state.level === 2 && state.unlockedLevel >= 3) {
+    ctx.fillStyle = "#ff4fd8";
+    ctx.font = "bold 16px system-ui, sans-serif";
+    ctx.fillText("Level 3 Unlocked! (Progress Saved)", canvas.width / 2, panelY + 248);
+    ctx.fillStyle = "#e6ecff";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("Press R or click Restart to play again", canvas.width / 2, panelY + 290);
+  } else {
+    ctx.fillStyle = "#e6ecff";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("Press R or click Restart to play again", canvas.width / 2, panelY + 290);
   }
-
-  ctx.fillStyle = "#e6ecff";
-  ctx.font = "14px system-ui, sans-serif";
-  ctx.fillText("Press R or click Restart to play again", canvas.width / 2, panelY + 290);
   ctx.restore();
 }
 
@@ -376,16 +388,52 @@ function resetPlayer() {
   state.reachedSummit = false;
 }
 
-const platforms = [
-  { x: 220, y: 530, w: 360, h: 20, color: "#00f5ff", label: "START", hint: "1. Jump with Space / W / ↑" },
-  { x: 120, y: 448, w: 220, h: 18, color: "#5dff9e", hint: "2. Jump when the ring pulses!" },
-  { x: 460, y: 366, w: 220, h: 18, color: "#5dff9e", hint: "3. Keep the rhythm for combos" },
-  { x: 270, y: 284, w: 260, h: 18, color: "#ffd166", baseX: 270, moveAmp: 50, beatsPerCycle: 6, phase: 0, dx: 0, hint: "4. Gently moving beat platform" },
-  { x: 110, y: 202, w: 210, h: 18, color: "#ff4fd8", baseX: 110, moveAmp: 40, beatsPerCycle: 4, phase: 0, dx: 0 },
-  { x: 480, y: 202, w: 210, h: 18, color: "#ff4fd8", baseX: 480, moveAmp: 40, beatsPerCycle: 4, phase: Math.PI, dx: 0 },
-  { x: 280, y: 120, w: 240, h: 18, color: "#b16cff", hint: "5. Almost there!" },
-  { x: 250, y: 34, w: 300, h: 20, color: "#ffd166", isGoal: true, label: "LEVEL 1 SUMMIT" },
-];
+const LEVEL_CONFIGS = {
+  1: {
+    bpm: 75,
+    platforms: [
+      { x: 220, y: 530, w: 360, h: 20, color: "#00f5ff", label: "START", hint: "1. Jump with Space / W / ↑" },
+      { x: 120, y: 448, w: 220, h: 18, color: "#5dff9e", hint: "2. Jump when the ring pulses!" },
+      { x: 460, y: 366, w: 220, h: 18, color: "#5dff9e", hint: "3. Keep the rhythm for combos" },
+      { x: 270, y: 284, w: 260, h: 18, color: "#ffd166", baseX: 270, moveAmp: 50, beatsPerCycle: 6, phase: 0, dx: 0, hint: "4. Gently moving beat platform" },
+      { x: 110, y: 202, w: 210, h: 18, color: "#ff4fd8", baseX: 110, moveAmp: 40, beatsPerCycle: 4, phase: 0, dx: 0 },
+      { x: 480, y: 202, w: 210, h: 18, color: "#ff4fd8", baseX: 480, moveAmp: 40, beatsPerCycle: 4, phase: Math.PI, dx: 0 },
+      { x: 280, y: 120, w: 240, h: 18, color: "#b16cff", hint: "5. Almost there!" },
+      { x: 250, y: 34, w: 300, h: 20, color: "#ffd166", isGoal: true, label: "LEVEL 1 SUMMIT" },
+    ],
+  },
+  2: {
+    bpm: 105,
+    platforms: [
+      { x: 270, y: 530, w: 260, h: 20, color: "#00f5ff", label: "LEVEL 2 START" },
+      { x: 80, y: 446, w: 145, h: 18, color: "#ff4fd8", baseX: 80, moveAmp: 60, beatsPerCycle: 4, phase: 0, dx: 0 },
+      { x: 560, y: 446, w: 145, h: 18, color: "#ff4fd8", baseX: 560, moveAmp: 60, beatsPerCycle: 4, phase: Math.PI, dx: 0 },
+      { x: 325, y: 362, w: 135, h: 18, color: "#ffd166", baseX: 325, moveAmp: 125, beatsPerCycle: 3, phase: 0, dx: 0 },
+      { x: 110, y: 278, w: 130, h: 18, color: "#5dff9e", baseX: 110, moveAmp: 75, beatsPerCycle: 2, phase: Math.PI / 2, dx: 0 },
+      { x: 550, y: 278, w: 130, h: 18, color: "#5dff9e", baseX: 550, moveAmp: 75, beatsPerCycle: 2, phase: -Math.PI / 2, dx: 0 },
+      { x: 320, y: 194, w: 140, h: 18, color: "#ff7b54", baseX: 320, moveAmp: 140, beatsPerCycle: 2, phase: 0, dx: 0 },
+      { x: 95, y: 110, w: 125, h: 18, color: "#b16cff", baseX: 95, moveAmp: 55, beatsPerCycle: 2, phase: 0, dx: 0 },
+      { x: 575, y: 110, w: 125, h: 18, color: "#00f5ff", baseX: 575, moveAmp: 55, beatsPerCycle: 2, phase: Math.PI, dx: 0 },
+      { x: 290, y: 26, w: 220, h: 20, color: "#ffd166", isGoal: true, label: "LEVEL 2 SUMMIT" },
+    ],
+  },
+};
+
+let platforms = LEVEL_CONFIGS[1].platforms.map((p) => ({ ...p }));
+
+function loadLevel(levelNum) {
+  const cfg = LEVEL_CONFIGS[levelNum] || LEVEL_CONFIGS[1];
+  state.level = LEVEL_CONFIGS[levelNum] ? levelNum : 1;
+  state.bpm = cfg.bpm;
+  platforms = cfg.platforms.map((p) => ({ ...p }));
+  state.beatTimer = 0;
+  state.beatPhase = 0;
+  state.measureBeat = 1;
+  state.timingText = "";
+  state.timingTimer = 0;
+  resetPlayer();
+  updateHud();
+}
 
 function updatePlatforms(beatTime) {
   for (const p of platforms) {
@@ -912,40 +960,34 @@ function gameLoop(timestamp) {
 function startGame() {
   if (state.mode === "playing") return;
   ensureAudio();
+  if (state.mode === "levelComplete" && state.level === 1 && state.unlockedLevel >= 2) {
+    loadLevel(2);
+    state.mode = "playing";
+    state.running = true;
+    state.pulse = 1;
+    updateHud();
+    return;
+  }
   state.mode = "playing";
   state.running = true;
-  state.beatTimer = 0;
-  state.beatPhase = 0;
-  state.measureBeat = 1;
   state.score = 0;
   state.combo = 0;
   state.maxCombo = 0;
   state.pulse = 1;
-  state.timingText = "";
-  state.timingTimer = 0;
-  resetPlayer();
-  updateHud();
+  loadLevel(state.level);
 }
 
 function restartGame() {
   state.mode = "start";
   state.running = false;
-  state.level = 1;
-  state.bpm = 75;
   state.beat = 0;
-  state.measureBeat = 1;
-  state.beatPhase = 0;
   state.score = 0;
   state.combo = 0;
   state.maxCombo = 0;
-  state.beatTimer = 0;
   state.pulse = 0;
-  state.timingText = "";
-  state.timingTimer = 0;
   keys.left = false;
   keys.right = false;
-  resetPlayer();
-  updateHud();
+  loadLevel(1);
 }
 
 function triggerJump() {
@@ -975,7 +1017,7 @@ function handleKeyDown(e) {
     return;
   }
 
-  if (state.mode === "start" && (e.key === "Enter" || e.key === " ")) {
+  if ((state.mode === "start" || state.mode === "levelComplete") && (e.key === "Enter" || e.key === " ")) {
     startGame();
     return;
   }
