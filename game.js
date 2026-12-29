@@ -646,6 +646,16 @@ function render() {
     ctx.textAlign = "left";
     ctx.fillText(`Climb: ${state.altitude}m  (Best: ${state.maxAltitude}m)`, 24, 37);
 
+    // Keyboard controls legend
+    ctx.fillStyle = "rgba(9, 11, 26, 0.55)";
+    ctx.beginPath();
+    ctx.roundRect(canvas.width - 274, 14, 260, 36, 8);
+    ctx.fill();
+    ctx.fillStyle = "#d6e0ff";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("A/D or ←/→ Move  •  W/↑/Space Jump  •  R Reset", canvas.width - 24, 36);
+
     if (state.reachedSummit) {
       ctx.textAlign = "center";
       ctx.fillStyle = "#ffd166";
@@ -714,13 +724,27 @@ function triggerJump() {
 }
 
 function handleKeyDown(e) {
+  if (
+    e.key === "ArrowLeft" ||
+    e.key === "ArrowRight" ||
+    e.key === "ArrowUp" ||
+    e.key === "ArrowDown" ||
+    e.key === " "
+  ) {
+    e.preventDefault();
+  }
+
   if (e.key === "m" || e.key === "M") {
     state.muted = !state.muted;
     return;
   }
 
+  if (e.key === "r" || e.key === "R") {
+    restartGame();
+    return;
+  }
+
   if (state.mode === "start" && (e.key === "Enter" || e.key === " ")) {
-    e.preventDefault();
     startGame();
     return;
   }
@@ -730,8 +754,7 @@ function handleKeyDown(e) {
   } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
     keys.right = true;
   } else if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
-    e.preventDefault();
-    triggerJump();
+    if (!e.repeat) triggerJump();
   }
 }
 
@@ -743,11 +766,17 @@ function handleKeyUp(e) {
   }
 }
 
+function handleBlur() {
+  keys.left = false;
+  keys.right = false;
+}
+
 function init() {
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", restartGame);
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+  window.addEventListener("blur", handleBlur);
   updateHud();
   state.rafId = requestAnimationFrame(gameLoop);
 }
