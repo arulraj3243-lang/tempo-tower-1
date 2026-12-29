@@ -15,7 +15,7 @@ const restartBtn = document.getElementById("restart-btn");
 const state = {
   mode: "start", // "start" | "playing"
   level: 1,
-  bpm: 90,
+  bpm: 75,
   beat: 0,
   measureBeat: 1,
   beatPhase: 0,
@@ -261,16 +261,14 @@ function resetPlayer() {
 }
 
 const platforms = [
-  { x: 240, y: 530, w: 320, h: 20, color: "#00f5ff", label: "START" },
-  { x: 90, y: 445, w: 185, h: 18, color: "#ff4fd8", baseX: 90, moveAmp: 55, beatsPerCycle: 4, phase: 0, dx: 0 },
-  { x: 525, y: 445, w: 185, h: 18, color: "#ff4fd8", baseX: 525, moveAmp: 55, beatsPerCycle: 4, phase: Math.PI, dx: 0 },
-  { x: 300, y: 360, w: 200, h: 18, color: "#ffd166", baseX: 300, moveAmp: 95, beatsPerCycle: 4, phase: Math.PI / 2, dx: 0 },
-  { x: 110, y: 275, w: 180, h: 18, color: "#5dff9e", baseX: 110, moveAmp: 65, beatsPerCycle: 2, phase: 0, dx: 0 },
-  { x: 500, y: 275, w: 180, h: 18, color: "#5dff9e", baseX: 500, moveAmp: 65, beatsPerCycle: 2, phase: Math.PI, dx: 0 },
-  { x: 280, y: 190, w: 190, h: 18, color: "#ff7b54", baseX: 280, moveAmp: 110, beatsPerCycle: 4, phase: 0, dx: 0 },
-  { x: 95, y: 105, w: 185, h: 18, color: "#b16cff", baseX: 95, moveAmp: 60, beatsPerCycle: 2, phase: Math.PI / 2, dx: 0 },
-  { x: 485, y: 105, w: 185, h: 18, color: "#00f5ff", baseX: 485, moveAmp: 60, beatsPerCycle: 2, phase: -Math.PI / 2, dx: 0 },
-  { x: 265, y: 20, w: 270, h: 20, color: "#ffd166", isGoal: true, label: "SUMMIT" },
+  { x: 220, y: 530, w: 360, h: 20, color: "#00f5ff", label: "START", hint: "1. Jump with Space / W / ↑" },
+  { x: 120, y: 448, w: 220, h: 18, color: "#5dff9e", hint: "2. Jump when the ring pulses!" },
+  { x: 460, y: 366, w: 220, h: 18, color: "#5dff9e", hint: "3. Keep the rhythm for combos" },
+  { x: 270, y: 284, w: 260, h: 18, color: "#ffd166", baseX: 270, moveAmp: 50, beatsPerCycle: 6, phase: 0, dx: 0, hint: "4. Gently moving beat platform" },
+  { x: 110, y: 202, w: 210, h: 18, color: "#ff4fd8", baseX: 110, moveAmp: 40, beatsPerCycle: 4, phase: 0, dx: 0 },
+  { x: 480, y: 202, w: 210, h: 18, color: "#ff4fd8", baseX: 480, moveAmp: 40, beatsPerCycle: 4, phase: Math.PI, dx: 0 },
+  { x: 280, y: 120, w: 240, h: 18, color: "#b16cff", hint: "5. Almost there!" },
+  { x: 250, y: 34, w: 300, h: 20, color: "#ffd166", isGoal: true, label: "LEVEL 1 SUMMIT" },
 ];
 
 function updatePlatforms(beatTime) {
@@ -353,6 +351,13 @@ function drawGlowingPlatforms() {
       ctx.fillText(p.label, p.x + p.w / 2, drawY - 8);
     }
 
+    if (p.hint && state.mode === "playing" && !state.reachedSummit) {
+      ctx.fillStyle = "rgba(159, 247, 255, 0.9)";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(p.hint, p.x + p.w / 2, drawY + p.h + 16);
+    }
+
     if (p.isGoal) {
       // Glowing summit beacon
       ctx.strokeStyle = `rgba(255, 209, 102, ${0.4 + state.pulse * 0.5})`;
@@ -363,6 +368,24 @@ function drawGlowingPlatforms() {
     }
     ctx.restore();
   });
+
+  // Visual guide indicator pointing toward the next platform above the player
+  if (state.mode === "playing" && !state.reachedSummit) {
+    const nextPlat = platforms.find((p) => p.y < player.y - 10);
+    if (nextPlat) {
+      const targetX = nextPlat.x + nextPlat.w / 2;
+      const targetY = nextPlat.y - state.cameraY - 14 - state.pulse * 6;
+      ctx.save();
+      ctx.fillStyle = `rgba(93, 255, 158, ${0.55 + state.pulse * 0.45})`;
+      ctx.beginPath();
+      ctx.moveTo(targetX, targetY);
+      ctx.lineTo(targetX - 8, targetY - 12);
+      ctx.lineTo(targetX + 8, targetY - 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
 }
 
 function updateHud() {
@@ -737,7 +760,11 @@ function render() {
       ctx.shadowColor = "#ff4fd8";
       ctx.shadowBlur = 12;
       ctx.font = "bold 20px system-ui, sans-serif";
-      ctx.fillText("Summit Reached!", canvas.width / 2, 38);
+      ctx.fillText(`Level 1 Complete! Score: ${state.score}`, canvas.width / 2, 38);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#9ff7ff";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText("Press R to replay Level 1", canvas.width / 2, 58);
     }
     ctx.restore();
 
@@ -782,7 +809,7 @@ function restartGame() {
   state.mode = "start";
   state.running = false;
   state.level = 1;
-  state.bpm = 90;
+  state.bpm = 75;
   state.beat = 0;
   state.measureBeat = 1;
   state.beatPhase = 0;
